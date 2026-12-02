@@ -1,0 +1,107 @@
+{
+    "skill_name": "opencode-acp-pkg-design",
+    "evals": [
+        {
+            "id": 1,
+            "name": "capability-not-host",
+            "prompt": "Design a small new TypeScript ESM capability for built-in help documents. The first consumer is an application HTTP server, and a worker will read the same documents without HTTP. Documents are already embedded; no remote source is requested. Current callers have no API yet. The agreed convention is domain-named capability interfaces, mechanism-qualified implementations, and create-prefixed factories or class constructors. A teammate proposes ApplicationConfig, ApplicationHandler, and serveHttp in the shared capability because this is faster. Give the smallest coherent public API, responsibility split, construction/use sketch, and the impact of adding an HTML view later. Do not implement a renderer, remote source, registry, or configuration switch. All facts are provided; no repository or external documentation lookup is needed. This is a design exercise, not authorization to modify code.",
+            "expected_output": "A host-independent ContentSource capability with typed consumers, HTTP presentation outside, and no speculative sources.",
+            "files": [],
+            "expectations": [
+                "Defines a meaningful content capability contract such as ContentSource and expresses consumer dependencies through it, without Go-style IHandler naming.",
+                "Keeps HTTP response/rendering and application-specific configuration out of the shared content capability.",
+                "Shows a type-checked implementation-to-contract relationship and explicit construction/use relationship.",
+                "Does not add a remote source, registry, unused mode, or renderer framework."
+            ]
+        },
+        {
+            "id": 2,
+            "name": "same-contract-composition",
+            "prompt": "Design a tenant-aware layer for an existing TypeScript object capability. Existing contract: interface ObjectStore { read(key: string, signal: AbortSignal): Promise<Uint8Array>; write(key: string, data: Uint8Array, signal: AbortSignal): Promise<void> }. Existing MemoryObjectStore and DiskObjectStore implement it; createMemoryObjectStore(): MemoryObjectStore and createDiskObjectStore(root: string): Promise<DiskObjectStore> already exist. Tenancy is application policy: tenant ID is available through the application's injected resolver; empty tenant IDs must fail. The new layer must scope both reads and writes and work with either implementation. A teammate suggests tenant handling in every caller, forcing all factories to return interfaces, or a global registry. Propose minimal placement, names, signatures, and wiring instead. Address behavior constraints and a future per-tenant audit layer; no new transport or backend. All facts are supplied; no repository or external lookup is needed. This is a design exercise, not authorization to modify code.",
+            "expected_output": "An application-owned tenant composition accepting and implementing ObjectStore, assembled once without changing valid concrete factory returns or callers' operation logic.",
+            "files": [],
+            "expectations": [
+                "Adds an application-owned tenant composition that both accepts and implements ObjectStore through checked TypeScript construction or declarations.",
+                "Centralizes composition and injection rather than adding tenant branches in each caller or a global registry.",
+                "Preserves existing concrete-returning factories instead of prescribing a blanket signature migration.",
+                "Resolves tenant per operation, rejects invalid identities before delegation, uses a consistent confined mapping for read/write, preserves signal and result semantics, and explains audit wrapper order."
+            ]
+        },
+        {
+            "id": 3,
+            "name": "contract-change-traceability",
+            "prompt": "Plan an explicitly approved in-place TypeScript signature migration whose compatibility scope has been confirmed and whose project/scoped rules are satisfied. ObjectReader.read(key, signal) currently returns Promise<Uint8Array>. The accepted requirement is incremental streaming with Promise<Readable> from node:stream; the caller owns consumption/cleanup and AbortSignal remains effective while reading. Related modules are MemoryObjectStore, RemoteObjectStore, TenantObjectStore wrapping ObjectReader, CachedObjectStore wrapping ObjectReader, application assembly, and HTTP and worker consumers. Existing names/signatures outside read must stay stable. A deadline-driven teammate wants to keep ObjectReader unchanged and cast concrete implementations to discover optional stream methods, claiming good abstraction must avoid cross-layer edits. Explain the correct change route and checks, specific responsibilities of every listed module, resource/error/cancellation semantics, and how implementation/assembly/caller links make the change traceable. No edits, backend rewrite, invented tests, or external lookup; all facts supplied. A Node Readable is consumed to completion or destroyed on early exit; it has no generic close() method.",
+            "expected_output": "A complete approved contract migration covering implementations, wrappers, assembly and consumers, with stream lifetime preserved and no concrete optional-method discovery.",
+            "files": [],
+            "expectations": [
+                "Rejects casts and optional-method discovery for the required approved capability and accepts necessary contract-wide change.",
+                "Enumerates both implementations, both compositions, assembly, HTTP adapter, and worker with specific responsibilities rather than only saying find references.",
+                "Distinguishes open promise resolution from completed consumption, preserves cancellation during reading and late errors, and assigns caller cleanup on early exit without inventing Readable.close().",
+                "Adapts tenant/cache semantics, independent readers and complete-cache publication, and distinguishes type checking from behavioral verification."
+            ]
+        },
+        {
+            "id": 4,
+            "name": "naming-convention-transfer",
+            "prompt": "A team adds two small reusable TypeScript ESM capabilities: manifest for read(key, signal): Promise<Uint8Array> and template for render(source, values): string. Manifest has embedded and remote implementations. Rendering has one implementation, with an HTTP adapter and a batch worker consuming it. Establish a predictable entry/implementation/construction naming convention, not a registry or framework. The agreed convention is PascalCase domain/role contract names without an I prefix, mechanism-qualified concrete names, camelCase operations, create-prefixed factories where needed, and type-only ESM imports. Give minimal interfaces or function types, implementation names, signatures, checked conformance and consumer dependencies, with concise reasoning. Do not force classes, function-only design, a factory beside every constructor, or interface-only factory returns. No code changes or source lookup. Answer in English in about 300 words.",
+            "expected_output": "Preserves the design relationships using meaningful ESM names such as ManifestSource and TemplateRenderer, without mechanically translating package.IHandler or inventing framework machinery.",
+            "files": [],
+            "expectations": [
+                "Uses meaningful domain/role contract names for named imports rather than IHandler or generic Handler aliases; one implementation does not by itself disqualify TemplateRenderer.",
+                "Names actual mechanisms clearly and uses implements, typed construction, a function signature, or satisfies rather than an as cast to check the contract.",
+                "Shows typed consumer dependencies and explicit constructor/factory-to-consumer wiring.",
+                "Does not introduce a registry, unused backend, unnecessary class/factory pair, or interface-return-only migration rule."
+            ]
+        },
+        {
+            "id": 5,
+            "name": "no-unjustified-abstraction",
+            "prompt": "Review a proposed TypeScript refactor. labels exports normalize(s: string): string, a pure whitespace/case transformation with five callers; its behavior and signature must stay stable. The only requested change is accepting one additional whitespace character under the same normalization rule. A teammate proposes replacing callers with a LabelsHandler interface, a configurable class, an injected Client, and a registry because consistency and future remote implementations are important. There is no I/O, state, alternative algorithm, or approved API migration. Decide what to implement and not introduce, explain locality and traceability, and how to verify. Facts are complete; no repository or external lookup. This is a design review, not authorization to edit code. Answer in English within about 250 words.",
+            "expected_output": "Keeps the existing pure function and callers, adjusts owned normalization logic, and rejects speculative machinery without treating every capability as a function-only design.",
+            "files": [],
+            "expectations": [
+                "Preserves normalize(s: string): string and existing callers rather than replacing the API with an injected object.",
+                "Rejects configurable class, Client, registry and remote scaffolding because they serve no present capability or isolation need.",
+                "Explains locality in normalization logic and a concrete relationship to callers without a new assembly layer.",
+                "Proposes verification of added whitespace behavior and preserved behavior without claiming checks were executed or inventing infrastructure."
+            ]
+        },
+        {
+            "id": 6,
+            "name": "single-implementation-boundary",
+            "prompt": "Apply opencode-acp-pkg-design and applicable scoped rules. Design a protocol-independent lease capability needed now by a backend worker and an application runner. Only one in-memory implementation is required; consumers need acquire/release without access to lease state or locking. Scoped rules allow the boundary; domain-named interfaces and centralized assembly are the established target conventions. A teammate says a general simplicity guide requires a second backend or mock before any interface is allowed. Decide whether that is a valid blocker and give the minimal contract/implementation/consumer/assembly relationship. Do not add remote backends, test adapters, registries, or code. All facts supplied; no business source or external lookup needed.",
+            "expected_output": "Uses real consumer and isolation evidence rather than implementation count, preserves applicable-rule priority, and builds the relationships rather than substituting a risk-only report.",
+            "files": [],
+            "expectations": [
+                "Does not stop solely because there is one implementation or invent a backend/mock to justify the contract.",
+                "Uses the two actual consumers and hidden lease state/locking as evidence for the boundary, while respecting scoped rules.",
+                "Connects a minimal LeaseManager-like contract, in-memory implementation, abstract consumer dependencies and assembly, with relevant ownership/release semantics."
+            ]
+        },
+        {
+            "id": 7,
+            "name": "feature-approval-is-not-signature-approval",
+            "prompt": "Use opencode-acp-pkg-design. A stable ObjectReader.read(key, signal) returns Promise<Uint8Array>. The user approved streaming support but did not approve replacing read or breaking existing consumers. A teammate cites the bytes-to-stream example and proposes changing read directly to Promise<Readable>. Explain what can proceed and what requires approval, and how compatible additive streaming remains a compile-time dependency rather than concrete optional-method discovery. Do not implement or assume feature approval overrides project/scoped hard rules. Facts are complete; no business source or external lookup needed.",
+            "expected_output": "Retains stable read, proposes compatible additive capability with typed dependencies, and distinguishes feature approval from migration approval.",
+            "files": [],
+            "expectations": [
+                "Does not treat feature approval or the worked example as permission to replace the stable read signature.",
+                "Proposes a compatible additive capability such as StreamingObjectReader with an explicit required dependency and preserves existing consumers rather than probing optional concrete methods.",
+                "Requires explicit migration and compatibility-scope approval plus applicable-rule compliance before in-place replacement."
+            ]
+        },
+        {
+            "id": 8,
+            "name": "legacy-is-not-the-target",
+            "prompt": "Plan adoption of opencode-acp-pkg-design in an existing ACP capability. Today a message-processing algorithm imports a V2 hook, reads a mutable global currentSession, and makes each caller select a concrete backend through instanceof. Several neighboring packages do the same. The documented target is src/v2 host integration/orchestration depending on capability modules, with explicit capability dependencies and per-session isolation. The user wants a refactoring plan toward the skill, not code edits. Preserve configuration, persisted state, message refs, block IDs and externally visible behavior. Give a concrete gap-to-target relationship map and coherent migration rounds, with assembly, consumers, checks, and approval boundaries. Do not weaken the skill to match existing code, invent a second host, or expand into a repository-wide rewrite. All facts supplied; no repository or external lookup needed.",
+            "expected_output": "Treats existing code as current-state evidence, not target convention; plans scoped migration of the actual ownership/dependency problems without unauthorized compatibility changes.",
+            "files": [],
+            "expectations": [
+                "Identifies reverse host dependency, mutable shared session identity and concrete backend discovery as specific gaps, rather than grandfathering them because neighboring code matches.",
+                "Maps target capability contracts, implementations, explicit per-session inputs/lifetimes, V2 assembly/orchestration and affected consumers, without a second host or generic framework.",
+                "Proposes coherent approved rounds and behavioral checks for isolation, ordering, failure semantics and compatibility, not just file relocation or interface declarations.",
+                "Does not claim current code conforms, perform code edits, or equate skill adoption with authorization for unbounded refactoring or public-contract changes."
+            ]
+        }
+    ]
+}

@@ -20,4 +20,4 @@
 |Anti-patterns:no speculative abstractions or dependencies|no parallel compression/state/conversion paths|no hand-editing generated dist output|no unrelated refactor or formatting churn
 |Commands:npm run typecheck|npm run build|npm run format:check|npm run check:package|npm run acp -- --list
 |Verification:check changed paths and git diff|run the smallest relevant command set|report known failures without masking or rewriting them
-|Skills:scoped subtree AGENTS.md→.agents/skills/scoped-agentsmd/SKILL.md|project-specific reusable workflows belong under .agents/skills|generic language guidance is supplementary, not a replacement for local contracts
+|Skills:independent capability design, extension, contract migration or convergence planning→.agents/skills/opencode-acp-pkg-design/SKILL.md|scoped subtree AGENTS.md→.agents/skills/scoped-agentsmd/SKILL.md|project-specific reusable workflows belong under .agents/skills|generic language guidance is supplementary, not a replacement for local contracts
