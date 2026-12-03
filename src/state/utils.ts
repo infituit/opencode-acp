@@ -10,7 +10,7 @@ import { isUserPrompt, messageHasCompress } from "../messages/query"
 import { isMessageWithInfo } from "../messages/shape"
 import { countTokens } from "../context-usage"
 
-// [FIX Bug 3] Added summary check to match getCurrentTokenUsage exclusion logic
+// Compaction summaries at the boundary belong to the discarded history.
 export const isMessageCompacted = (state: SessionState, msg: WithParts): boolean => {
     if (!isMessageWithInfo(msg)) {
         return false

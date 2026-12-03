@@ -457,9 +457,12 @@ test("decompression projects the visible request before committing a budgeted re
                 )
                 for (const message of messages) {
                     if (message.info.role === "assistant") {
-                        message.info.tokens.input = 99999999
-                        message.info.tokens.output = 99999999
-                        message.info.tokens.reasoning = 99999999
+                        message.info.tokens = {
+                            input: 99999999,
+                            output: 99999999,
+                            reasoning: 99999999,
+                            cache: { read: 0, write: 0 },
+                        }
                     }
                 }
                 assert.deepEqual(

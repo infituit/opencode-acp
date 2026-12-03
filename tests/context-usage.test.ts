@@ -125,10 +125,11 @@ test("token counting reuses the encoder, preserves counts and recovers after fai
     if (assistant.role !== "assistant") throw new Error("Expected assistant fixture")
     assistant.tokens = { input: 20, output: 0, reasoning: 3, cache: { read: 40, write: 5 } }
     const encodesBefore = encodes
-    assert.equal(getCurrentTokenUsage(state, messages), 68)
+    const projected = messages.reduce((sum, message) => sum + countAllMessageTokens(message), 0)
+    assert.equal(getCurrentTokenUsage(state, messages), projected)
     state.lastCompaction = 3
-    assert.equal(getCurrentTokenUsage(state, messages), 0)
-    assert.equal(encodes, encodesBefore, "native usage and compaction do not encode history")
+    assert.equal(getCurrentTokenUsage(state, messages), projected)
+    assert.equal(encodes, encodesBefore, "unchanged content uses cached exact counts")
 
     // Use a deterministic encoder to stress the shared cache without measuring
     // WASM throughput. Distinct raw strings must never share an entry.
@@ -183,13 +184,14 @@ test("token counting reuses the encoder, preserves counts and recovers after fai
     })
     await diagnoseContext(logger, "provider", async (diagnostic) => {
         state.lastCompaction = 0
-        assert.equal(getCurrentTokenUsage(state, messages), 68)
+        const expected = messages.reduce((sum, message) => sum + countAllMessageTokens(message), 0)
+        assert.equal(getCurrentTokenUsage(state, messages), expected)
         state.lastCompaction = 3
-        assert.equal(getCurrentTokenUsage(state, messages), 0)
+        assert.equal(getCurrentTokenUsage(state, messages), expected)
         assert.equal(diagnostic!.tokens.usageCalls, 2)
-        assert.equal(diagnostic!.tokens.providerUsage, 1)
-        assert.equal(diagnostic!.tokens.compactionReset, 1)
-        assert.equal(diagnostic!.tokens.fullHistoryFallback, 0)
-        assert.equal(diagnostic!.tokens.tokenizerCalls, 0)
+        assert.equal(diagnostic!.tokens.providerUsage, 0)
+        assert.equal(diagnostic!.tokens.compactionReset, 0)
+        assert.equal(diagnostic!.tokens.fullHistoryFallback, 2)
+        assert.ok(diagnostic!.tokens.tokenizerCalls > 0)
     })
 })

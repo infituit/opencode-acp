@@ -27,7 +27,7 @@ export interface AssistantMessage {
     agent: string
     path: { cwd: string; root: string }
     cost: number
-    tokens: {
+    tokens?: {
         input: number
         output: number
         reasoning: number

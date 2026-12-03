@@ -39,6 +39,12 @@ test("real transform preserves output with diagnostics and covers early return a
                     {
                         id: "assistant",
                         type: "assistant",
+                        tokens: {
+                            input: 141192,
+                            output: 395,
+                            reasoning: 128,
+                            cache: { read: 2688, write: 0 },
+                        },
                         createdAt: 200,
                         content: [
                             {

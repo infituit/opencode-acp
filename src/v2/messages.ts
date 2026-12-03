@@ -1,5 +1,5 @@
 import type { WithParts } from "../state"
-import { COMPACTED_TOOL_OUTPUT_PLACEHOLDER } from "../context-usage"
+import { COMPACTED_TOOL_OUTPUT_PLACEHOLDER, parseProviderUsage } from "../context-usage"
 
 // Assets belong to the host SDK instance (including private fields). Keep the
 // native part out of ACP's serializable file view and never clone its asset.
@@ -35,6 +35,7 @@ type V2Message = {
     agent?: string
     model?: { providerID?: string; id?: string }
     content?: unknown[]
+    tokens?: unknown
     files?: Array<{
         data?: string
         mime?: string
@@ -204,7 +205,7 @@ export function fromV2SessionMessages(
             mode: "code",
             path: { cwd: "", root: "" },
             cost: 0,
-            tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+            tokens: role === "assistant" ? parseProviderUsage(message.tokens) : undefined,
         }
 
         // Use the host's complete user projection: attachment text, deduplication

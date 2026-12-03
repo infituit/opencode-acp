@@ -40,7 +40,6 @@ import {
     updatePerTurnState,
     type SessionStateRegistry,
 } from "../../state"
-import { cacheSystemPromptTokens } from "../../ui/utils"
 import { runBatchCleanup } from "../../gc/merge"
 import { getCurrentTokenUsageAsync } from "../../context-usage"
 import { currentDiagnostic } from "../../diagnostics"
@@ -256,8 +255,6 @@ export function createChatMessageTransformHandler(
                 isSubAgent: state.isSubAgent,
                 modelContextLimit: effectiveLimit?.limit,
             })
-            checkpoint("cacheSystemPromptTokens")
-            cacheSystemPromptTokens(state, output.messages)
             checkpoint("messageRefsAndImages")
             assignMessageRefs(state, output.messages)
             // [#478] Spill inline image attachments to disk so later folds keep a
