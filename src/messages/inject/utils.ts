@@ -18,11 +18,7 @@ import {
     type MessagePriority,
     listPriorityRefsBeforeIndex,
 } from "../priority"
-import {
-    countMessageCharacters,
-    estimateSystemPromptTokens,
-    getCurrentTokenUsageAsync,
-} from "../../context-usage"
+import { countMessageCharacters, getCurrentTokenUsageAsync } from "../../context-usage"
 import {
     appendToTextPart,
     appendToLastTextPart,
@@ -196,25 +192,8 @@ export async function isContextOverLimits(
     const minContextLimit = resolveContextTokenLimit(config, state, providerId, modelId, "min")
     const currentTokens = await getCurrentTokenUsageAsync(state, messages)
 
-    let overMaxLimit = maxContextLimit === undefined ? false : currentTokens > maxContextLimit
+    const overMaxLimit = maxContextLimit === undefined ? false : currentTokens > maxContextLimit
     const overMinLimit = minContextLimit === undefined ? false : currentTokens >= minContextLimit
-
-    // [FIX Bug 20] Suppress overMax while cacheRead hasn't updated after compress
-    if (overMaxLimit) {
-        const recentCompressCount = 3
-        const recentMessages = messages.slice(-recentCompressCount)
-        for (const msg of recentMessages) {
-            if (msg.info.role === "assistant" && msg.parts) {
-                for (const part of msg.parts) {
-                    if (part.type === "tool" && part.tool === "acp_compress") {
-                        overMaxLimit = false
-                        break
-                    }
-                }
-            }
-            if (!overMaxLimit) break
-        }
-    }
 
     // [FIX #346] Report the EFFECTIVE limit (model or fallback) so downstream
     // consumers (emergency override, usage displays, block guidance) operate
@@ -731,10 +710,7 @@ export function estimateContextComposition(
         .map(([tool, tokens]) => ({ tool, tokens }))
         .sort((a, b) => b.tokens - a.tokens)
 
-    const systemTokens =
-        state?.systemPromptTokens !== undefined && state.systemPromptTokens > 0
-            ? state.systemPromptTokens
-            : estimateSystemPromptTokens(messages)
+    const systemTokens = state?.systemPromptTokens ?? 0
 
     return {
         toolTokens,

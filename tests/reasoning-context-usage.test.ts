@@ -98,7 +98,7 @@ test("fallback and wire estimates include reasoning but stop counting it after r
     assert.equal(estimateWireTokens(state, messages), expected + 37)
 })
 
-test("recorded provider usage is unchanged and trailing reasoning is counted once", () => {
+test("recorded provider usage cannot replace content or double count trailing reasoning", () => {
     const messages = fixture()
     const state = createSessionState()
     const assistant = messages[1].info
@@ -108,13 +108,17 @@ test("recorded provider usage is unchanged and trailing reasoning is counted onc
     trailing.info.id = "trailing"
     trailing.parts = [{ type: "reasoning", text: "New request reasoning." }]
     messages.push(trailing)
-    assert.equal(getCurrentTokenUsage(state, messages), 68)
-    assert.equal(
-        estimateWireTokens(state, messages),
-        68 + countTokens("Continue.") + countTokens("New request reasoning."),
-    )
+    const expected = messages.reduce((sum, message) => sum + countAllMessageTokens(message), 0)
+    assert.equal(getCurrentTokenUsage(state, messages), expected)
+    assert.equal(estimateWireTokens(state, messages), expected)
     state.lastCompaction = 3
-    assert.equal(getCurrentTokenUsage(state, messages), 0)
+    assert.equal(getCurrentTokenUsage(state, messages), expected)
+    assert.deepEqual(assistant.tokens, {
+        input: 20,
+        output: 0,
+        reasoning: 3,
+        cache: { read: 40, write: 5 },
+    })
 })
 
 test("budget enforcement detects reasoning that exceeds a text-only budget without dropping it", () => {

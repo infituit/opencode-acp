@@ -26,7 +26,6 @@ import {
 import { buildSearchContext, fetchSessionMessages } from "./search"
 import { hideConsumedCompressCalls } from "./hide-consumed"
 import { filterUnseenHostInputs } from "./pipeline"
-import { estimateSystemPromptTokens } from "../context-usage"
 import { armBestSmartPlan, clearSmartPlan, getVisibleMessageIds } from "./smart-plan"
 import { assignMessageRefs, repairNonMonotonicMessageRefs } from "../message-ids"
 import { saveSessionState } from "../state"
@@ -200,10 +199,7 @@ function collectVisibleMessages(
     return {
         messages: result,
         summaryTokens,
-        systemTokens:
-            ctx.state.systemPromptTokens !== undefined && ctx.state.systemPromptTokens > 0
-                ? ctx.state.systemPromptTokens
-                : estimateSystemPromptTokens(rawMessages),
+        systemTokens: ctx.state.systemPromptTokens ?? 0,
     }
 }
 

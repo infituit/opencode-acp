@@ -7,7 +7,7 @@ import { currentDiagnostic } from "./diagnostics"
 import * as _anthropicTokenizer from "@anthropic-ai/tokenizer"
 const getAnthropicTokenizer = (_anthropicTokenizer.getTokenizer ??
     (_anthropicTokenizer as any).default?.getTokenizer) as typeof _anthropicTokenizer.getTokenizer
-import { getRequestInput, isUserPrompt } from "./messages/query"
+import { getRequestInput } from "./messages/query"
 
 // The convenience countTokens API constructs and frees a WASM tokenizer per call.
 let tokenizer: ReturnType<typeof getAnthropicTokenizer> | undefined
@@ -21,48 +21,9 @@ const tokenCounts = new Map<string, number>()
 function* currentTokenUsage(state: SessionState, messages: WithParts[]): Generator<number> {
     const counters = currentDiagnostic()?.tokens
     if (counters) counters.usageCalls++
-    for (let i = messages.length - 1; i >= 0; i--) {
-        const msg = messages[i]
-        if (msg.info.role !== "assistant") {
-            continue
-        }
-
-        const assistantInfo = msg.info as AssistantMessage
-        const input = assistantInfo.tokens?.input || 0
-        const output = assistantInfo.tokens?.output || 0
-        const reasoning = assistantInfo.tokens?.reasoning || 0
-        const cacheRead = assistantInfo.tokens?.cache?.read || 0
-        const cacheWrite = assistantInfo.tokens?.cache?.write || 0
-
-        // [FIX output=0 underestimation] Accept input-only token data (output=0
-        // from aborted/hidden requests). input + cacheRead + cacheWrite still
-        // represents the prompt size sent to the model. Previously required
-        // output > 0, which skipped these and fell through to text-only
-        // estimation → massive undercount → no nudge fired → context overflow.
-        if (input <= 0 && output <= 0) {
-            continue
-        }
-
-        if (
-            state.lastCompaction > 0 &&
-            (msg.info.time.created < state.lastCompaction ||
-                (msg.info.summary === true && msg.info.time.created === state.lastCompaction))
-        ) {
-            if (counters) counters.compactionReset++
-            return
-        }
-
-        if (counters) counters.providerUsage++
-        // [FIX Bug 17] Universal token estimation
-        // opencode session.ts: adjustedInputTokens = inputTokens - cacheRead - cacheWrite
-        // So: input + cacheRead + cacheWrite = prompt_tokens (total input)
-        // Total context usage = prompt_tokens + output + reasoning
-        yield input + cacheRead + cacheWrite + output + reasoning
-        return
-    }
-
-    // [FIX Bug 5] fallback: estimate from all content (text + tool outputs)
-    // when no assistant message has token data (first turn or full compaction).
+    // Historical provider usage describes a previous model request, never this
+    // projection after pruning, injection or truncation. Count the supplied view.
+    // Retain the diagnostic counter keys for existing log consumers.
     if (counters) {
         counters.fullHistoryFallback++
         counters.fallbackMessages += messages.length
@@ -95,46 +56,44 @@ export async function getCurrentTokenUsageAsync(
     return total
 }
 
-/**
- * Estimate system prompt tokens by subtracting the first user message's tokens
- * from the first assistant message's total input prompt tokens.
- *
- * The first assistant turn's prompt = system_prompt + first_user_message (+
- * any injected suffixes). By subtracting the first user message's token count
- * (via countTokens for CJK/code accuracy), we isolate the system prompt estimate.
- *
- * Uses the real Anthropic tokenizer (countTokens) — NOT length/4 — for
- * consistency with /acp context and cacheSystemPromptTokens.
- *
- * Returns 0 if no assistant message with token data is found.
- */
-export function estimateSystemPromptTokens(messages: WithParts[]): number {
-    let firstInput: number | undefined
-    for (const msg of messages) {
-        if (msg.info.role !== "assistant") continue
-        const assistantInfo = msg.info as AssistantMessage
-        const t = assistantInfo.tokens
-        if (!t) continue
-        const input = (t.input || 0) + (t.cache?.read || 0) + (t.cache?.write || 0)
-        if (input > 0) {
-            firstInput = input
-            break
-        }
+/** Validate and copy a host report without treating it as current context size. */
+export function parseProviderUsage(
+    value: unknown,
+): NonNullable<AssistantMessage["tokens"]> | undefined {
+    if (!value || typeof value !== "object") return undefined
+    const tokens = value as NonNullable<AssistantMessage["tokens"]>
+    const fields = [
+        tokens.input,
+        tokens.output,
+        tokens.reasoning,
+        tokens.cache?.read,
+        tokens.cache?.write,
+    ]
+    if (
+        !fields.every((field) => typeof field === "number" && Number.isFinite(field) && field >= 0)
+    ) {
+        return undefined
     }
-    if (firstInput === undefined) return 0
+    return {
+        input: tokens.input,
+        output: tokens.output,
+        reasoning: tokens.reasoning,
+        cache: { read: tokens.cache.read, write: tokens.cache.write },
+    }
+}
 
-    let firstUserText = ""
-    for (const msg of messages) {
-        if (!isUserPrompt(msg)) continue
-        const parts = Array.isArray(msg.parts) ? msg.parts : []
-        for (const part of parts) {
-            if (part.type === "text" && typeof part.text === "string") {
-                firstUserText += part.text
-            }
-        }
-        if (firstUserText) break
+/** Latest recorded model-step usage, not a sum of cumulative prompt sizes. */
+export function getLatestProviderUsage(
+    messages: WithParts[],
+): { messageId: string; tokens: NonNullable<AssistantMessage["tokens"]> } | undefined {
+    for (let i = messages.length - 1; i >= 0; i--) {
+        const message = messages[i]
+        if (message.info.role !== "assistant") continue
+        const tokens = parseProviderUsage(message.info.tokens)
+        if (!tokens) continue
+        return { messageId: message.info.id, tokens }
     }
-    return Math.max(0, firstInput - countTokens(firstUserText))
+    return undefined
 }
 
 export function getCurrentParams(

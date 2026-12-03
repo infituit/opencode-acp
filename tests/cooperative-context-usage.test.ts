@@ -115,7 +115,7 @@ test("each cooperative count sees current content, pruning and injected messages
     await verify()
 })
 
-test("provider usage, compaction reset and empty histories keep the synchronous semantics", async () => {
+test("historical usage and compaction metadata cannot override the supplied projection", async () => {
     const state = createSessionState()
     const messages = fixture()
     const assistant = messages.at(-1)!.info
@@ -123,18 +123,19 @@ test("provider usage, compaction reset and empty histories keep the synchronous 
     assistant.time.created = 2
     assistant.tokens = { input: 20, output: 0, reasoning: 3, cache: { read: 40, write: 5 } }
     messages.push(...fixture("trailing-without-usage").slice(0, 2))
-    await diagnoseContext(logger, "provider", async (diagnostic) => {
-        assert.equal(await getCurrentTokenUsageAsync(state, messages), 68)
+    const expected = getCurrentTokenUsage(state, messages)
+    await diagnoseContext(logger, "projection", async (diagnostic) => {
+        assert.equal(await getCurrentTokenUsageAsync(state, messages), expected)
         state.lastCompaction = 3
-        assert.equal(await getCurrentTokenUsageAsync(state, messages), 0)
+        assert.equal(await getCurrentTokenUsageAsync(state, messages), expected)
         state.lastCompaction = assistant.time.created
-        assert.equal(await getCurrentTokenUsageAsync(state, messages), 68)
+        assert.equal(await getCurrentTokenUsageAsync(state, messages), expected)
         assistant.summary = true
-        assert.equal(await getCurrentTokenUsageAsync(state, messages), 0)
-        assert.equal(diagnostic!.tokens.providerUsage, 2)
-        assert.equal(diagnostic!.tokens.compactionReset, 2)
-        assert.equal(diagnostic!.tokens.fullHistoryFallback, 0)
-        assert.equal(diagnostic!.tokens.tokenizerCalls, 0)
+        assert.equal(await getCurrentTokenUsageAsync(state, messages), expected)
+        assert.equal(diagnostic!.tokens.providerUsage, 0)
+        assert.equal(diagnostic!.tokens.compactionReset, 0)
+        assert.equal(diagnostic!.tokens.fullHistoryFallback, 4)
+        assert.ok(diagnostic!.tokens.tokenizerCalls > 0)
     })
     assert.equal(await getCurrentTokenUsageAsync(state, []), 0)
 })

@@ -1,11 +1,9 @@
 import { SessionState, WithParts } from "../state"
-import type { AssistantMessage } from "../state/message-types"
 import type { PluginConfig } from "../config"
 import { Logger } from "../logger"
 import { messageContainsProtectedTool } from "../compress/protected-content"
 import {
     COMPACTED_TOOL_OUTPUT_PLACEHOLDER,
-    countAllMessageTokens,
     countTokens,
     extractCompletedToolOutput,
     getCurrentTokenUsage,
@@ -54,49 +52,9 @@ export function resolveContextWindow(state: SessionState): number | undefined {
     return undefined
 }
 
-/**
- * Estimate the input token count of the request about to be sent.
- *
- * Primary: the last assistant message's reported usage (input + cacheRead +
- * cacheWrite + output + reasoning — exactly what the model saw last turn plus
- * what it produced, which is now history) + the tokens of every message after
- * it (the new user message of this turn).
- *
- * Fallback (no assistant token data yet): full content estimate of all
- * messages + the cached system prompt estimate.
- */
+/** Estimate this message projection plus the observed system prompt, not past usage. */
 export function estimateWireTokens(state: SessionState, messages: WithParts[]): number {
-    const base = getCurrentTokenUsage(state, messages)
-    if (base > 0) {
-        // Align with getCurrentTokenUsage: base is the usage of the LAST
-        // assistant WITH token data (it skips tokenless aborted requests).
-        // Count additions after that same assistant — not after the last
-        // assistant by role. If the role-last assistant has no token data,
-        // the gap between the two (user message + aborted output) would
-        // otherwise be undercounted.
-        let baseAssistant = -1
-        for (let i = messages.length - 1; i >= 0; i--) {
-            if (messages[i].info.role !== "assistant") continue
-            const tokens = (messages[i].info as AssistantMessage).tokens
-            if ((tokens?.input || 0) <= 0 && (tokens?.output || 0) <= 0) continue
-            baseAssistant = i
-            break
-        }
-        if (baseAssistant >= 0) {
-            let additions = 0
-            for (let i = baseAssistant + 1; i < messages.length; i++) {
-                additions += countAllMessageTokens(messages[i])
-            }
-            return base + additions
-        }
-        // base > 0 without a token-data assistant means getCurrentTokenUsage
-        // itself fell back to content estimation — redo it here with the
-        // system prompt estimate included.
-    }
-
-    let total = 0
-    for (const m of messages) total += countAllMessageTokens(m)
-    return total + (state.systemPromptTokens ?? 0)
+    return getCurrentTokenUsage(state, messages) + (state.systemPromptTokens ?? 0)
 }
 
 /**

@@ -1,56 +1,27 @@
 /**
  * ACP Context Command
- * Shows a visual breakdown of token usage in the current session.
- *
- * TOKEN CALCULATION STRATEGY
- * ==========================
- * We minimize tokenizer estimation by leveraging API-reported values wherever possible.
- *
- * WHAT WE GET FROM THE API (exact):
- *   - tokens.input    : Input tokens for each assistant response
- *   - tokens.output   : Output tokens generated (includes text + tool calls)
- *   - tokens.reasoning: Reasoning tokens used
- *   - tokens.cache    : Cache read/write tokens
- *
- * HOW WE CALCULATE EACH CATEGORY:
- *
- *   SYSTEM = firstAssistant.input + cache.read + cache.write - tokenizer(firstUserMessage)
- *            The first response's total input (input + cache.read + cache.write)
- *            contains system + first user message. On the first request of a
- *            session, the system prompt appears in cache.write (cache creation),
- *            not cache.read.
- *
- *   TOOLS  = tokenizer(toolInputs + toolOutputs) - prunedTokens
- *            We must tokenize tools anyway for pruning decisions.
- *
- *   USER   = tokenizer(all user messages)
- *            User messages are typically small, so estimation is acceptable.
- *
- *   ASSISTANT = total - system - user - tools
- *               Calculated as residual. This absorbs:
- *               - Assistant text output tokens
- *               - Reasoning tokens (if persisted by the model)
- *               - Any estimation errors
- *
- *   TOTAL  = input + output + reasoning + cache.read + cache.write
- *            Matches opencode's UI display.
- *
- * WHY ASSISTANT IS THE RESIDUAL:
- *   If reasoning tokens persist in context (model-dependent), they semantically
- *   belong with "Assistant" since reasoning IS assistant-generated content.
+ * Estimates current content separately from historical provider-reported usage.
+ * Assistant estimates include visible reasoning; system estimates come only from
+ * the live system hook, never from subtracting historical request totals.
  */
 
 import type { Logger } from "../logger"
 import type { SessionState, WithParts } from "../state"
 import { sendIgnoredMessage } from "../ui/notification"
 import { formatTokenCount } from "../ui/utils"
-import { isUserPrompt } from "../messages/query"
 import { isMessageCompacted } from "../state/utils"
-import { countTokens, extractCompletedToolOutput, getCurrentParams } from "../context-usage"
-import type { AssistantMessage, TextPart, ToolPart } from "../state/message-types"
+import { countAllMessageTokens, getCurrentParams, getLatestProviderUsage } from "../context-usage"
+import { DEFAULT_COMPRESS_REASONING, type PluginConfig } from "../config"
+import { applyCompressOverrides } from "../messages/inject/utils"
+import { getRequestInput } from "../messages/query"
+import { dropCompressReasoning } from "../messages/reasoning-strip"
+import { prune } from "../messages/prune"
+import { hideConsumedCompressCalls } from "../compress/hide-consumed"
+import type { ToolPart } from "../state/message-types"
 
 export interface ContextCommandContext {
     client: any
+    config: PluginConfig
     state: SessionState
     logger: Logger
     sessionId: string
@@ -70,7 +41,11 @@ interface TokenBreakdown {
     total: number
 }
 
-function analyzeTokens(state: SessionState, messages: WithParts[]): TokenBreakdown {
+function analyzeTokens(
+    state: SessionState,
+    messages: WithParts[],
+    visible: WithParts[],
+): TokenBreakdown {
     const breakdown: TokenBreakdown = {
         system: 0,
         user: 0,
@@ -84,45 +59,7 @@ function analyzeTokens(state: SessionState, messages: WithParts[]): TokenBreakdo
         total: 0,
     }
 
-    let firstAssistant: AssistantMessage | undefined
-    for (const msg of messages) {
-        if (msg.info.role === "assistant") {
-            const assistantInfo = msg.info as AssistantMessage
-            if (
-                assistantInfo.tokens?.input > 0 ||
-                assistantInfo.tokens?.cache?.read > 0 ||
-                assistantInfo.tokens?.cache?.write > 0
-            ) {
-                firstAssistant = assistantInfo
-                break
-            }
-        }
-    }
-
-    let lastAssistant: AssistantMessage | undefined
-    for (let i = messages.length - 1; i >= 0; i--) {
-        const msg = messages[i]
-        if (msg.info.role === "assistant") {
-            const assistantInfo = msg.info as AssistantMessage
-            if (assistantInfo.tokens?.output > 0) {
-                lastAssistant = assistantInfo
-                break
-            }
-        }
-    }
-
-    const apiInput = lastAssistant?.tokens?.input || 0
-    const apiOutput = lastAssistant?.tokens?.output || 0
-    const apiReasoning = lastAssistant?.tokens?.reasoning || 0
-    const apiCacheRead = lastAssistant?.tokens?.cache?.read || 0
-    const apiCacheWrite = lastAssistant?.tokens?.cache?.write || 0
-    breakdown.total = apiInput + apiOutput + apiReasoning + apiCacheRead + apiCacheWrite
-
-    const userTextParts: string[] = []
-    const toolInputParts: string[] = []
-    const toolOutputParts: string[] = []
-    let firstUserText = ""
-    let foundFirstUser = false
+    breakdown.system = state.systemPromptTokens ?? 0
     const allToolIds = new Set<string>()
     const activeToolIds = new Set<string>()
     const prunedToolIds = new Set<string>()
@@ -134,7 +71,6 @@ function analyzeTokens(state: SessionState, messages: WithParts[]): TokenBreakdo
         const isCompacted = isMessageCompacted(state, msg)
         const pruneEntry = state.prune.messages.byMessageId.get(msg.info.id)
         const isMessagePruned = !!pruneEntry && pruneEntry.activeBlockIds.length > 0
-        const isHumanPrompt = isUserPrompt(msg)
 
         for (const part of parts) {
             if (part.type === "tool") {
@@ -148,34 +84,21 @@ function analyzeTokens(state: SessionState, messages: WithParts[]): TokenBreakdo
                         prunedToolIds.add(toolPart.callID)
                     }
                 }
-
-                if (!isCompacted) {
-                    if (toolPart.state?.input) {
-                        const inputStr =
-                            typeof toolPart.state.input === "string"
-                                ? toolPart.state.input
-                                : JSON.stringify(toolPart.state.input)
-                        toolInputParts.push(inputStr)
-                    }
-
-                    const outputStr = extractCompletedToolOutput(toolPart)
-                    if (outputStr !== undefined) {
-                        toolOutputParts.push(outputStr)
-                    }
-                }
-            } else if (part.type === "text" && isHumanPrompt && !isCompacted) {
-                const textPart = part as TextPart
-                const text = textPart.text || ""
-                userTextParts.push(text)
-                if (!foundFirstUser) {
-                    firstUserText += text
-                }
             }
         }
-
-        if (isHumanPrompt && !foundFirstUser) {
-            foundFirstUser = true
-        }
+    }
+    for (const msg of visible) {
+        const tokens = countAllMessageTokens(msg)
+        const tools = Math.min(
+            tokens,
+            countAllMessageTokens({
+                ...msg,
+                parts: msg.parts.filter((part) => part.type === "tool"),
+            }),
+        )
+        breakdown.tools += tools
+        if (msg.info.role === "user") breakdown.user += tokens - tools
+        else breakdown.assistant += tokens - tools
     }
 
     const toolsInContextCount = [...activeToolIds].filter((id) => !prunedToolIds.has(id)).length
@@ -192,24 +115,7 @@ function analyzeTokens(state: SessionState, messages: WithParts[]): TokenBreakdo
     breakdown.prunedToolCount = prunedToolIds.size
     breakdown.prunedMessageCount = prunedMessageCount
 
-    const firstUserTokens = countTokens(firstUserText)
-    breakdown.user = countTokens(userTextParts.join("\n"))
-    const toolInputTokens = countTokens(toolInputParts.join("\n"))
-    const toolOutputTokens = countTokens(toolOutputParts.join("\n"))
-
-    if (firstAssistant) {
-        const firstInput =
-            (firstAssistant.tokens?.input || 0) +
-            (firstAssistant.tokens?.cache?.read || 0) +
-            (firstAssistant.tokens?.cache?.write || 0)
-        breakdown.system = Math.max(0, firstInput - firstUserTokens)
-    }
-
-    breakdown.tools = toolInputTokens + toolOutputTokens
-    breakdown.assistant = Math.max(
-        0,
-        breakdown.total - breakdown.system - breakdown.user - breakdown.tools,
-    )
+    breakdown.total = breakdown.system + breakdown.user + breakdown.assistant + breakdown.tools
 
     return breakdown
 }
@@ -240,7 +146,7 @@ function formatContextMessage(breakdown: TokenBreakdown): string {
     lines.push("│                  ACP Context Analysis                     │")
     lines.push("╰───────────────────────────────────────────────────────────╯")
     lines.push("")
-    lines.push("Session Context Breakdown:")
+    lines.push("Estimated Session Context Breakdown:")
     lines.push("─".repeat(60))
     lines.push("")
 
@@ -280,11 +186,41 @@ function formatContextMessage(breakdown: TokenBreakdown): string {
 }
 
 export async function handleContextCommand(ctx: ContextCommandContext): Promise<void> {
-    const { client, state, logger, sessionId, messages } = ctx
+    const { client, state, config, logger, sessionId, messages } = ctx
 
-    const breakdown = analyzeTokens(state, messages)
+    // Isolate the view: pruning replaces arrays, while historical usage remains
+    // on the raw messages for the separate provider report.
+    const visible = messages.map((message) => ({ ...message }))
+    const requestModel = (
+        getRequestInput(messages)?.info as
+            { model?: { providerID?: string; modelID?: string } } | undefined
+    )?.model
+    const reasoning = applyCompressOverrides(
+        config,
+        requestModel?.providerID ?? state.modelProviderID,
+        requestModel?.modelID ?? state.modelID,
+    ).compress.reasoning
+    if (reasoning?.drop !== false) {
+        dropCompressReasoning(visible, reasoning?.threshold ?? DEFAULT_COMPRESS_REASONING.threshold)
+    }
+    prune(state, logger, config, visible)
+    hideConsumedCompressCalls(state, visible)
+    const breakdown = analyzeTokens(state, messages, visible)
 
-    const message = formatContextMessage(breakdown)
+    const usage = getLatestProviderUsage(messages)
+    const historical = usage
+        ? [
+              "Latest recorded provider usage (historical; not the current estimate):",
+              `  Message: ${usage.messageId}`,
+              `  Input: ${usage.tokens.input}; cache read: ${usage.tokens.cache.read}; cache write: ${usage.tokens.cache.write}`,
+              `  Output: ${usage.tokens.output}; reasoning: ${usage.tokens.reasoning}`,
+          ].join("\n")
+        : "Latest recorded provider usage: unavailable."
+    const systemNote =
+        state.systemPromptTokens === undefined
+            ? "System prompt estimate unavailable until the live system hook runs.\n"
+            : ""
+    const message = formatContextMessage(breakdown) + "\n" + systemNote + historical
 
     const params = getCurrentParams(state, messages, logger)
     await sendIgnoredMessage(client, sessionId, message, params, logger)

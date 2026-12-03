@@ -1,3 +1,4 @@
+import { countTokens } from "../../context-usage"
 import type { Logger } from "../../logger"
 import type { PluginConfig } from "../../config"
 import { renderSystemPrompt, type PromptStore } from "../../prompts"
@@ -86,6 +87,9 @@ export function createSystemPromptHandler(
             }
         }
 
+        // Observe only the live system projection; historical prompt usage also
+        // includes tools and earlier messages and cannot isolate this component.
+        state.systemPromptTokens = countTokens(output.system.join("\n"))
         const effectivePermission = compressPermission(state, config)
 
         if (effectivePermission === "deny") {
@@ -104,5 +108,6 @@ export function createSystemPromptHandler(
         } else {
             output.system.push(newPrompt)
         }
+        state.systemPromptTokens = countTokens(output.system.join("\n"))
     }
 }
