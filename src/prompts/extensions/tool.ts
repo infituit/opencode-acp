@@ -8,12 +8,12 @@ THE FORMAT OF COMPRESS
 
 \`\`\`
 {
-  topic?: string,          // OPTIONAL fallback topic for entries without their own.
-                           //   Omit when every content entry specifies its own topic.
+  topic?: string,          // Non-blank fallback topic. REQUIRED unless every entry
+                           //   supplies its own non-blank topic.
   content: [               // One or more ranges to compress
     {
-      topic?: string,      // OPTIONAL per-entry topic for this range.
-                           //   Falls back to top-level topic.
+      topic?: string,      // Non-blank per-entry topic. REQUIRED without a non-blank
+                           //   top-level fallback; overrides that fallback.
                            //   Give each entry its own topic when compressing
                            //   unrelated ranges in one call.
       startId: string,     // Boundary ID at range start: mNNNNN or bN
