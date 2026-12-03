@@ -59,18 +59,20 @@ function buildSchema(maxSummaryLengthHard: number) {
             topic: {
                 type: "string",
                 description:
-                    "Fallback topic for entries without their own. Omit when each content entry specifies its own topic.",
+                    "Non-blank fallback topic. Required unless every content entry has its own non-blank topic.",
             },
             content: {
                 type: "array",
+                minItems: 1,
                 description:
-                    "One or more ranges to compress, each with start/end boundaries and a summary.",
+                    "One or more ranges to compress. Each needs a non-blank topic of its own or the top-level fallback, plus start/end boundaries and a summary.",
                 items: {
                     type: "object",
                     properties: {
                         topic: {
                             type: "string",
-                            description: "Short label (3-5 words) for this range.",
+                            description:
+                                "Non-blank label (3-5 words) for this range. Required without a non-blank top-level topic; overrides that fallback.",
                         },
                         startId: {
                             type: "string",
@@ -102,6 +104,27 @@ function buildSchema(maxSummaryLengthHard: number) {
             acknowledgeRisk: { type: "boolean" },
         },
         required: ["content"],
+        // Preserve both existing forms, including blank entry topics using the fallback.
+        anyOf: [
+            {
+                type: "object",
+                required: ["topic"],
+                properties: { topic: { type: "string", pattern: "\\S" } },
+            },
+            {
+                type: "object",
+                properties: {
+                    content: {
+                        type: "array",
+                        items: {
+                            type: "object",
+                            required: ["topic"],
+                            properties: { topic: { type: "string", pattern: "\\S" } },
+                        },
+                    },
+                },
+            },
+        ],
         additionalProperties: false,
     }
 }
@@ -117,7 +140,16 @@ export function createCompressRangeTool(factoryCtx: ToolFactoryContext): V2ToolI
         async execute(input, toolCtx: V2ToolContext) {
             const ctx0 = resolveToolContext(factoryCtx, toolCtx.sessionID)
             const args = input as CompressRangeToolArgs
-            validateArgs(args)
+            try {
+                validateArgs(args)
+            } catch (error) {
+                await ctx0.logger.warn("Compress arguments rejected", {
+                    sessionId: toolCtx.sessionID,
+                    callId: toolCtx.id,
+                    reason: error instanceof Error ? error.message : "Invalid arguments",
+                })
+                throw error
+            }
 
             const maxLen = args.summaryMaxChars ?? ctx0.config.compress.maxSummaryLengthHard
             for (const entry of input.content) {

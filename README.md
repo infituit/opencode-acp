@@ -76,10 +76,17 @@ ACP 根据上下文用量和配置向模型注入压缩提示，由模型选择�
 | T2   | 蒸馏 | T1 摘要  | 决策和结果       |
 | T3   | 浓缩 | T2 摘要  | 进一步精简的事实 |
 
-各层使用同一个 `acp_compress` 工具。原始消息使用 `mNNNNN` 引用，压缩块使用 `bN` 引用，层级根据被消费的块检测。例如：
+各层使用同一个 `acp_compress` 工具。原始消息使用 `mNNNNN` 引用，压缩块使用 `bN` 引用，层级根据被消费的块检测。每个条目必须有非空白的 `topic`，或使用顶层 `topic` 作为 fallback；条目级 topic 优先，无关范围应各自命名。例如：
 
 ```text
-acp_compress({ content: [{ startId: "b5", endId: "b20", summary: "..." }] })
+// 单条消息范围，使用顶层 fallback
+acp_compress({ topic: "API exploration", content: [{ startId: "m00010", endId: "m00030", summary: "..." }] })
+
+// 批量消息范围，各自命名；也可用顶层 topic 为部分条目提供 fallback
+acp_compress({ content: [{ topic: "Auth", startId: "m00010", endId: "m00030", summary: "..." }, { topic: "Deploy", startId: "m00040", endId: "m00060", summary: "..." }] })
+
+// 多级压缩同样需要 topic
+acp_compress({ topic: "Completed investigation", content: [{ startId: "b5", endId: "b20", summary: "..." }] })
 ```
 
 压缩时机受上下文阈值、摘要增长量和提醒频率等配置影响，不是固定每若干轮执行一次。压缩提示优先建议处理冗长工具输出、重复探索、已完成任务的中间步骤和不再需要的历史内容。
