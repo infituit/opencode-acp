@@ -562,6 +562,9 @@ export async function loadSessionState(
             sessionId: sessionId,
             error: error?.message,
         })
+        // An unavailable native record is not an absent session. Do not replay
+        // history and overwrite persisted state after a transient read failure.
+        if (storageDir === undefined && nativeStateStorage) throw error
         return null
     }
 }
