@@ -88,6 +88,16 @@ function deferred() {
     return { promise, release }
 }
 
+test("native read failures reject without pretending the session is absent", async (t) => {
+    const f = fixture(t)
+    const failure = new Error("synthetic read failure")
+    f.storage.get = async () => {
+        throw failure
+    }
+    await assert.rejects(loadSessionState("unreadable", f.logger), (error) => error === failure)
+    assert.deepEqual(f.writes, [])
+})
+
 test("an absent native record still initializes a new session", async (t) => {
     const f = fixture(t)
     assert.equal(await loadSessionState("new", f.logger), null)
@@ -133,6 +143,40 @@ test("concurrent callers wait for one complete initialization", async (t) => {
     assert.deepEqual(f.writes, ["sessions/shared"])
     assert.equal(await f.registry.getOrCreate(client, "shared", []), a)
     assert.equal(f.reads.length, 1)
+})
+
+test("failed shared initialization is not cached and the next request retries", async (t) => {
+    const f = fixture(t)
+    f.seed("retry")
+    const before = structuredClone(f.rows.get("sessions/retry"))
+    const entered = deferred()
+    const blocked = deferred()
+    const get = f.storage.get
+    let attempts = 0
+    f.storage.get = async (key) => {
+        if (++attempts === 1) {
+            entered.release()
+            await blocked.promise
+            throw new Error("synthetic read failure")
+        }
+        return get(key)
+    }
+    const first = f.registry.getOrCreate(client, "retry", [])
+    await entered.promise
+    const second = f.registry.getOrCreate(client, "retry", [])
+    const failures = [first, second].map((result) =>
+        assert.rejects(result, /synthetic read failure/),
+    )
+    blocked.release()
+    await Promise.all(failures)
+    assert.equal(f.registry.get("retry"), undefined)
+    assert.equal(f.registry.size, 0)
+    assert.deepEqual(f.writes, [])
+    assert.deepEqual(f.rows.get("sessions/retry"), before)
+    const state = await f.registry.getOrCreate(client, "retry", [])
+    assert.equal(attempts, 2)
+    assert.equal(state.stats.totalPruneTokens, 123)
+    assert.equal(f.registry.get("retry"), state)
 })
 
 test("a failed initialization save also leaves the session retryable", async (t) => {
