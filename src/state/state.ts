@@ -81,6 +81,7 @@ const MODEL_LIMIT_RETRY_INTERVAL_MS = 30_000
 // iterates all sessions and only the owner matches (applied > 0).
 export class SessionStateRegistry {
     private readonly states = new Map<string, SessionState>()
+    private readonly initializing = new Map<string, { state: SessionState; ready: Promise<void> }>()
     readonly compressionTiming: CompressionTimingState = {
         startsByCallId: new Map<string, number>(),
         pendingByCallId: new Map<string, PendingCompressionDuration>(),
@@ -160,9 +161,10 @@ export class SessionStateRegistry {
 
     /** Reload persisted state after an explicit maintenance operation. */
     invalidate(sessionId: string): void {
-        const state = this.states.get(sessionId)
+        const state = this.states.get(sessionId) ?? this.initializing.get(sessionId)?.state
         if (state) retireRecoveryState(state)
         this.states.delete(sessionId)
+        this.initializing.delete(sessionId)
     }
 
     all(): SessionState[] {
@@ -173,47 +175,95 @@ export class SessionStateRegistry {
         return this.states.size
     }
 
-    // Idempotent: ensureSessionInitialized returns immediately once
-    // state.sessionId === sessionId (assigned synchronously before any await),
-    // so repeat calls for the same session never re-reset.
+    // Publish only initialized states. Concurrent callers share the same work,
+    // and a failed initialization leaves the next request free to retry.
     async getOrCreate(
         client: any,
         sessionId: string,
         messages: WithParts[],
         config?: PluginConfig,
     ): Promise<SessionState> {
-        let state = this.states.get(sessionId)
+        const existing = this.states.get(sessionId)
+        const pending = this.initializing.get(sessionId)
         assertSessionNotRecovering(
             sessionId,
-            state?.storageDir ??
+            existing?.storageDir ??
+                pending?.state.storageDir ??
                 (config?.storagePath
                     ? resolveStorageDir(config.storagePath, this.projectDir ?? cwd())
                     : undefined),
         )
-        if (!state) {
-            state = createSessionState()
-            // Assign shared compressionTiming BEFORE ensureSessionInitialized so
-            // its init-time applyPendingCompressionDurations reads the shared map.
+        if (existing) return existing
+        if (pending) {
+            await pending.ready
+            return pending.state
+        }
+
+        const state = createSessionState()
+        // Keep timing consumption private until initialization and its writes succeed.
+        state.compressionTiming = {
+            startsByCallId: this.compressionTiming.startsByCallId,
+            pendingByCallId: new Map(),
+        }
+        const ready = ensureSessionInitialized(
+            client,
+            state,
+            sessionId,
+            this.logger,
+            messages,
+            config,
+            this.projectDir,
+        ).then(async () => {
+            const pending = state.compressionTiming.pendingByCallId
+            while (true) {
+                if (this.initializing.get(sessionId)?.state !== state) {
+                    throw new Error("Session state was invalidated during initialization; retry.")
+                }
+                pending.clear()
+                const replay = new Map(
+                    Array.from(this.compressionTiming.pendingByCallId, ([key, entry]) => {
+                        const value = { ...entry }
+                        pending.set(key, value)
+                        return [key, { entry, value }] as const
+                    }),
+                )
+                if (applyPendingCompressionDurations(state) === 0) break
+                await saveSessionState(state, this.logger)
+                if (this.initializing.get(sessionId)?.state !== state) {
+                    throw new Error("Session state was invalidated during initialization; retry.")
+                }
+                for (const [key, { entry, value }] of replay) {
+                    if (
+                        !pending.has(key) &&
+                        this.compressionTiming.pendingByCallId.get(key) === entry &&
+                        entry.messageId === value.messageId &&
+                        entry.callId === value.callId &&
+                        entry.durationMs === value.durationMs
+                    ) {
+                        this.compressionTiming.pendingByCallId.delete(key)
+                    }
+                }
+            }
+            // No await between the final replay check and publication: later events
+            // see the initialized state and use the normal event persistence path.
             state.compressionTiming = this.compressionTiming
             this.states.set(sessionId, state)
             this.enforceSoftCap()
-        }
+        })
+        this.initializing.set(sessionId, { state, ready })
         try {
-            await ensureSessionInitialized(
-                client,
-                state,
-                sessionId,
-                this.logger,
-                messages,
-                config,
-                this.projectDir,
-            )
-        } catch (err: any) {
+            await ready
+            return state
+        } catch (error: unknown) {
             this.logger.error("Failed to initialize session state", {
-                error: err.message,
+                error: error instanceof Error ? error.message : String(error),
             })
+            throw error
+        } finally {
+            if (this.initializing.get(sessionId)?.state === state) {
+                this.initializing.delete(sessionId)
+            }
         }
-        return state
     }
 
     private enforceSoftCap(): void {
