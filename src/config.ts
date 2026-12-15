@@ -300,8 +300,6 @@ const DEFAULT_PROTECTED_TOOLS = [
     "edit",
 ]
 
-const COMPRESS_DEFAULT_PROTECTED_TOOLS = ["skill", "acp_compress"]
-
 /**
  * Tools that are ALWAYS protected from compression, regardless of user config.
  * "acp_compress" must never be compressed away — its `summary` parameter is the
@@ -383,7 +381,7 @@ const defaultConfig: PluginConfig = {
         minNudgeContextPercent: 5,
         iterationNudgeThreshold: 15,
         nudgeForce: "soft",
-        protectedTools: [...COMPRESS_DEFAULT_PROTECTED_TOOLS],
+        protectedTools: [...FORCE_COMPRESS_PROTECTED],
         protectTags: false,
         protectUserMessages: false,
         maxSummaryLengthHard: 20000,

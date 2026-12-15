@@ -215,8 +215,8 @@
                     "items": {
                         "type": "string"
                     },
-                    "default": ["skill", "compress"],
-                    "description": "Tool names or wildcard patterns to hard-exclude from compression ranges. The root default is [\"skill\", \"compress\"]; an explicit array replaces the inherited policy. Use [] to allow all tool outputs to compress. Supports glob wildcards: * matches any characters, ? matches a single character (e.g., \"mcp_*\", \"my_tool_?\")"
+                    "default": ["acp_compress"],
+                    "description": "Tool names or wildcard patterns to hard-exclude from compression ranges. An explicit array replaces the inherited policy. acp_compress is always protected, even with []. Set [\"skill\"] to also protect skill outputs. Supports glob wildcards: * matches any characters, ? matches a single character (e.g., \"mcp_*\", \"my_tool_?\")"
                 },
                 "protectTags": {
                     "type": "boolean",
@@ -671,7 +671,7 @@
                 "nudgeFrequency": 5,
                 "iterationNudgeThreshold": 15,
                 "nudgeForce": "soft",
-                "protectedTools": ["skill", "compress"],
+                "protectedTools": ["acp_compress"],
                 "protectTags": false,
                 "protectUserMessages": false,
                 "minNudgeContextPercent": 5,
