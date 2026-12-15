@@ -96,7 +96,7 @@ WHEN NOT TO COMPRESS
 
 - Content the current task step is actively reading or reasoning about.
 - Important user messages — preserve their exact intent, constraints, and acceptance criteria verbatim, not just the most recent one.
-- Protected tool outputs (default: \`skill\` only) — hard-excluded from compression ranges, survive intact in visible context.
+- Protected tool outputs are excluded from compression ranges and remain intact in visible context.
 
 ${HOW_TO_COMPRESS_RULES}${compressionCandidatesBlock}MULTI-TIER COMPRESSION
 

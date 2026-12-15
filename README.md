@@ -120,7 +120,7 @@ ACP 使用自己的配置文件，按以下顺序加载：
     "compress": {
         "maxContextLimit": "80%",
         "nudgeFrequency": 5,
-        "protectedTools": ["skill", "acp_compress"],
+        "protectedTools": ["acp_compress"],
     },
 }
 ```
@@ -169,7 +169,7 @@ ACP 使用自己的配置文件，按以下顺序加载：
 
 `compress.protectedTools` 则控制模型压缩时的工具输出保护：当压缩范围包含这些工具的消息时，其内容完整保留在可见上下文中，只有周围的非受保护消息被压缩。
 
-- 默认值为 `["skill", "acp_compress"]`，显式数组替换继承的策略。
+- 默认值为 `["acp_compress"]`。`skill` 输出默认可压缩；如需保留完整输出，将 `compress.protectedTools` 设为 `["skill"]`。显式数组会替换继承的策略。
 - `"acp_compress"` 始终被强制保护，因为工具调用的 `summary` 参数承载已压缩对话的记录。
 - 设置 `[]` 仅保留对 `acp_compress` 的强制保护；设置 `["task"]` 保护 `task` 和 `acp_compress`。
 
