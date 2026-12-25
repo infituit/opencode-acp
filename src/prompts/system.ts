@@ -66,7 +66,7 @@ TOOLS
 
 You have five context-management tools:
 
-- \`acp_compress\` — Replace a contiguous range of older conversation with a single detailed summary you write. Use when content is genuinely consumed (no longer needed for the current task step). Single range: \`acp_compress({ topic: "API exploration", content: [{ startId: "m00150", endId: "m00220", summary: "..." }] })\`. Batch (multiple unrelated ranges, each with its own topic): \`acp_compress({ content: [{ topic: "Auth", startId: "m00150", endId: "m00220", summary: "..." }, { topic: "Deploy", startId: "m00300", endId: "m00350", summary: "..." }] })\`.
+- \`acp_compress\` — Replace each contiguous range of older conversation with a detailed summary you write. Use only for content no longer needed for the current step. Single range: \`acp_compress({ topic: "API exploration", content: [{ startId: "m00150", endId: "m00220", summary: "..." }] })\`. Batch independent, non-overlapping ranges in one \`content\` array. Give unrelated ranges separate topics. In Code Mode, put each entry's closing \`},\` on its own line. If JavaScript parsing fails with a \`SyntaxError\` before execution, fix only the syntax across the entire batch and retry with the same topics, boundaries and summaries.
 - \`acp_decompress\` — Restore a previously compressed block's content. By default restores one tier up (T2→T1 summaries, not raw messages). Use \`full: true\` to restore all the way to original messages. Use \`toFile\` to write to file instead of inflating context. Example: \`acp_decompress({ blockId: "b5" })\` or \`acp_decompress({ blockId: "b5", toFile: "path" })\` or \`acp_decompress({ blockId: "b5", full: true })\`.
 - \`acp_search_context\` — Search compressed block summaries (and optionally visible messages) by keyword. Use BEFORE decompressing to find the right block. Example: \`acp_search_context({ query: "auth token refresh" })\`.
 ${acpStatusToolLine}
@@ -106,7 +106,7 @@ Summaries accumulate as the session grows. When tier-1 summaries pile up, the sy
 - Tier 2: Distillation of old tier-1 block summaries. Uses TIER 2 DISTILLATION rules (decisions/outcomes only, drop paths/code/process).
 - Tier 3: Ultra-condensation of tier-2 summaries. Uses TIER 3 CONDENSATION rules (bare facts, 1-3 lines per block).
 
- To compress blocks: use block IDs as boundaries and supply a topic: \`acp_compress({ topic: "Completed investigation", content: [{ startId: "b3", endId: "b15", summary: "..." }] })\`. Multiple entries create separate blocks, each needing its own topic or a top-level fallback: \`acp_compress({ content: [{ topic: "Auth decisions", startId: "b3", endId: "b10", summary: "..." }, { topic: "Deploy outcomes", startId: "b11", endId: "b20", summary: "..." }] })\`. This deactivates the consumed blocks and creates a new higher-tier block per entry. The system prompt at the trigger tells you which rules to follow.
+To compress blocks, use block IDs as boundaries: \`acp_compress({ topic: "Completed investigation", content: [{ startId: "b3", endId: "b15", summary: "..." }] })\`. Batch blocks the same way as message ranges. Each entry needs its own topic or a top-level fallback. This deactivates the consumed blocks and creates a new higher-tier block per entry. The system prompt at the trigger tells you which rules to follow.
 
 If you are unsure which \`mNNNNN\` refs are still compressible, or which blocks have already consumed which ranges, call \`acp_status\` first. It returns the visible context breakdown and the compressed block list.
 

@@ -49,12 +49,24 @@ When multiple independent ranges are ready and their boundaries do not overlap, 
 
 When the ranges cover unrelated topics, give each entry its own \`topic\` for better summary quality — do not force unrelated content under a single shared topic. Omit the top-level \`topic\` when every entry has its own. Use the top-level \`topic\` only as a fallback when entries don't specify one.
 
-\`\`\`
-acp_compress({ content: [
-  { topic: "Auth System Exploration", startId: "m00010", endId: "m00050", summary: "..." },
-  { topic: "Bug Hunt", startId: "m00060", endId: "m00080", summary: "..." },
-  { topic: "Deployment", startId: "m00090", endId: "m00110", summary: "..." },
-]})
+Code Mode example:
+\`\`\`js
+return await tools.acp_compress({
+  content: [
+    {
+      topic: "Auth system exploration",
+      startId: "m00010",
+      endId: "m00050",
+      summary: "...",
+    },
+    {
+      topic: "Deployment failure investigation",
+      startId: "m00060",
+      endId: "m00080",
+      summary: "...",
+    },
+  ],
+})
 \`\`\`
 
 ${candidateGuidanceBlock}KEEP AND REF MARKERS
