@@ -3,6 +3,7 @@ import type {
     ToolContext as V2ToolContext,
 } from "@opencode/plugin/promise/tool"
 import type { CompressionBlock } from "../state/types"
+import { parseBlockIdArg } from "./decompress-logic"
 import { type ToolFactoryContext, resolveToolContext } from "./types"
 
 function formatCoverage(block: CompressionBlock): string {
@@ -15,7 +16,7 @@ const RECAP_TOOL_DESCRIPTION = `Read-only retrieval of compression block summari
 Call this tool to re-fetch a specific block's summary without decompressing the full original content. Useful when a past compress tool call's summary has scrolled out of context or was truncated by the provider.
 
 Args:
-- blockId: optional block number (e.g., 5). If omitted, lists all active blocks with brief info.`
+- blockId: use the block reference as listed, e.g., acp_context_recap({ blockId: "b5" }). Numeric IDs (5 or "5") are also accepted. Omit blockId to list all active blocks with brief info.`
 
 export function createAcpContextRecapToolV2(factoryCtx: ToolFactoryContext): V2ToolInfo {
     factoryCtx.prompts.reload()
@@ -27,31 +28,39 @@ export function createAcpContextRecapToolV2(factoryCtx: ToolFactoryContext): V2T
             type: "object",
             properties: {
                 blockId: {
-                    type: "number",
+                    anyOf: [
+                        { type: "string", pattern: "^\\s*[bB]?[1-9]\\d*\\s*$" },
+                        { type: "integer", minimum: 1 },
+                    ],
                     description:
-                        "Block number to retrieve (e.g., 5). If omitted, lists all active blocks.",
+                        'Block reference (e.g., "b5"). Also accepts 5 or "5". Omit to list active blocks.',
                 },
             },
             additionalProperties: false,
         },
         async execute(input, toolCtx: V2ToolContext) {
             const ctx = resolveToolContext(factoryCtx, toolCtx.sessionID)
-            const blockId =
-                input && typeof input === "object" && "blockId" in input
-                    ? (input as { blockId?: number }).blockId
-                    : undefined
+            let blockId: number | undefined
+            if (input && typeof input === "object" && "blockId" in input) {
+                const raw = input.blockId
+                const id = typeof raw === "string" ? parseBlockIdArg(raw) : raw
+                if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 1) {
+                    return { content: 'Error: Invalid block ID. Use a block reference like "b5".' }
+                }
+                blockId = id
+            }
             const msgState = ctx.state.prune.messages
-            const activeIds = Array.from(msgState.activeBlockIds).sort((a, b) => a - b)
-
-            if (activeIds.length === 0) {
+            if (msgState.activeBlockIds.size === 0) {
                 return { content: "No active compression blocks." }
             }
 
+            const sortedActiveIds = () => Array.from(msgState.activeBlockIds).sort((a, b) => a - b)
             if (blockId !== undefined) {
                 const block = msgState.blocksById.get(blockId)
                 if (!block) {
+                    const refs = sortedActiveIds().map((id) => `b${id}`)
                     return {
-                        content: `Block b${blockId} not found. Active blocks: ${activeIds.map((id) => `b${id}`).join(", ")}`,
+                        content: `Block b${blockId} not found. Active blocks: ${refs.join(", ")}`,
                     }
                 }
                 if (!block.active) {
@@ -65,6 +74,7 @@ export function createAcpContextRecapToolV2(factoryCtx: ToolFactoryContext): V2T
                 }
             }
 
+            const activeIds = sortedActiveIds()
             const lines: string[] = [`Active compression blocks (${activeIds.length}):`]
             for (const id of activeIds) {
                 const block = msgState.blocksById.get(id)
@@ -75,7 +85,7 @@ export function createAcpContextRecapToolV2(factoryCtx: ToolFactoryContext): V2T
                 lines.push(`  ${summaryPreview}${block.summary.length > 200 ? "..." : ""}`)
             }
             lines.push(
-                `\nCall with blockId to get the full summary: acp_context_recap({ blockId: N })`,
+                `\nGet a full summary, e.g., acp_context_recap({ blockId: "b${activeIds[0]}" })`,
             )
             return { content: lines.join("\n") }
         },
