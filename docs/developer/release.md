@@ -78,7 +78,7 @@ npm 以调用方工作流身份校验 OIDC。调用方与被调用方均授予�
 
 Publish npm 工作流下载指定 Release 的 tarball 和 `SHA256SUMS`，验证校验和、包名及版本后执行 `npm publish --ignore-scripts --access public`。发布过程中不检出源码、不安装包依赖、不重新执行构建脚本。
 
-npm dist-tag 按版本中的 `phase` 选择：`release` → `latest`，其他阶段转为小写，例如 `alpha` → `alpha`、`beta` → `beta`。预发布不会更新 `latest`。已手动发布的 `2.0.0-alpha.1` 不会被覆盖；后续使用新版本和新 tag。
+npm dist-tag 按版本中的 `phase` 选择：`release` → `latest`，其他阶段转为小写，例如 `alpha` → `alpha`、`beta` → `beta`。首次正式发布前，较新的无附加标记的 `alpha`、`beta`、`rc` 版本在下载校验通过后同步到 `latest`。正式发布后预发布只更新各自渠道。请在 `release.yml` 的 Trusted Publisher 设置中启用 **Allow npm dist-tag**。若已发布但同步失败，核对版本后使用 `npm dist-tag add @infituit/opencode-acp@<版本号> latest`，无需重新发布。
 
 ## 确认发布并安装
 
@@ -94,7 +94,7 @@ sha256sum -c SHA256SUMS
 opencode plugin add @infituit/opencode-acp@2.0.0-release.1
 ```
 
-也可使用 `@alpha` 跟随 Alpha 渠道，或在正式版本发布后使用 `@latest`。npm 包包含预构建 `dist/`，安装时无需从 Git 源码构建。Git 安装方式仍保留，但会执行 `prepare` 构建；OpenCode 的 `plugin add` 不接受 tarball 目标。随后运行 `/reload`，开启新会话并使用 `/acp` 确认插件可用。跨不兼容版本升级前请备份现有状态；V1 的 JSON 状态不会因复制而迁移到 V2 存储。
+也可使用 `@alpha` 跟随 Alpha 渠道，或使用 `@latest` 跟随默认渠道。npm 包包含预构建 `dist/`，安装时无需从 Git 源码构建。Git 安装方式仍保留，但会执行 `prepare` 构建；OpenCode 的 `plugin add` 不接受 tarball 目标。随后运行 `/reload`，开启新会话并使用 `/acp` 确认插件可用。跨不兼容版本升级前请备份现有状态；V1 的 JSON 状态不会因复制而迁移到 V2 存储。
 
 ## 失败与重试
 

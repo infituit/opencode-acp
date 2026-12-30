@@ -12,7 +12,7 @@ permissions:
     contents: read
 
 concurrency:
-    group: npm-publish-${{ inputs.tag }}
+    group: npm-publish
     cancel-in-progress: false
 
 jobs:
@@ -82,4 +82,32 @@ jobs:
               env:
                   ASSET: ${{ steps.package.outputs.asset }}
                   CHANNEL: ${{ steps.package.outputs.channel }}
-              run: npm publish "./$ASSET" --ignore-scripts --access public --tag "$CHANNEL" --registry https://registry.npmjs.org
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  package="@${GITHUB_REPOSITORY}"
+                  version=${TAG#v}
+                  latest=$(npm view "$package" dist-tags.latest --prefer-online)
+                  promote=false
+                  if [[ $CHANNEL == latest ]]; then
+                      if [[ $latest == *-release.* ]]; then
+                          printf '%s\n' "$latest" "$version" | sort -V -C || { echo 'Refusing latest rollback'; exit 1; }
+                      fi
+                  elif [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+-(alpha|beta|rc)\.[0-9]+$ && $latest =~ ^[0-9]+\.[0-9]+\.[0-9]+-(alpha|beta|rc)\.[0-9]+$ ]]; then
+                      if printf '%s\n' "$latest" "$version" | sort -V -C; then promote=true; fi
+                  fi
+                  npm publish "./$ASSET" --ignore-scripts --access public --tag "$CHANNEL" --registry https://registry.npmjs.org
+                  if [[ $promote == true ]]; then
+                      # Registry metadata can appear before the tarball is downloadable.
+                      for attempt in {1..30}; do
+                          if npm pack "$package@$version" --prefer-online --ignore-scripts --pack-destination "$RUNNER_TEMP"; then
+                              cmp "$ASSET" "$RUNNER_TEMP/$ASSET"
+                              test "$(npm view "$package" dist-tags.latest --prefer-online)" = "$latest"
+                              npm dist-tag add "$package@$version" latest
+                              exit 0
+                          fi
+                          sleep 20
+                      done
+                      echo 'Package not downloadable; latest unchanged'
+                      exit 1
+                  fi
