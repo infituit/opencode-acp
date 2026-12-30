@@ -78,7 +78,7 @@ npm 以调用方工作流身份校验 OIDC。调用方与被调用方均授予�
 
 Publish npm 工作流下载指定 Release 的 tarball 和 `SHA256SUMS`，验证校验和、包名及版本后执行 `npm publish --ignore-scripts --access public`。发布过程中不检出源码、不安装包依赖、不重新执行构建脚本。
 
-npm dist-tag 按版本中的 `phase` 选择：`release` → `latest`，其他阶段转为小写，例如 `alpha` → `alpha`、`beta` → `beta`。首次正式发布前，较新的无附加标记的 `alpha`、`beta`、`rc` 版本在下载校验通过后同步到 `latest`。正式发布后预发布只更新各自渠道。请在 `release.yml` 的 Trusted Publisher 设置中启用 **Allow npm dist-tag**。若已发布但同步失败，核对版本后使用 `npm dist-tag add @infituit/opencode-acp@<版本号> latest`，无需重新发布。
+npm dist-tag 按版本中的 `phase` 选择：`release` → `latest`，其他阶段转为小写，例如 `alpha` → `alpha`、`beta` → `beta`。首次正式发布前，较新的无附加标记的 `alpha`、`beta`、`rc` 版本在下载校验通过后同步到 `latest`。正式发布后预发布只更新各自渠道。请在 `release.yml` 的 Trusted Publisher 设置中启用 **Allow npm dist-tag**。若已发布但同步失败，在 Actions → Release → Run workflow 选择 `master`，将 `sync_latest` 填为已发布的标签（如 `v2.0.0-beta.2`）。工作流比对 GitHub 和 npm 的安装包后仅更新 `latest`，不会重新发布。正常发版请留空。
 
 ## 确认发布并安装
 

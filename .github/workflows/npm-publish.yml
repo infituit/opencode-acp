@@ -7,6 +7,9 @@ on:
                 description: Published GitHub Release tag
                 required: true
                 type: string
+            sync_only:
+                type: boolean
+                default: false
 
 permissions:
     contents: read
@@ -77,11 +80,12 @@ jobs:
                   assert.equal(`v${pkg.version}`, process.env.TAG, "Release tag must match package version")
                   NODE
 
-            - name: Publish release tarball to npm
+            - name: Publish or sync npm latest
               working-directory: release-assets
               env:
                   ASSET: ${{ steps.package.outputs.asset }}
                   CHANNEL: ${{ steps.package.outputs.channel }}
+                  SYNC_ONLY: ${{ inputs.sync_only }}
               shell: bash
               run: |
                   set -euo pipefail
@@ -96,7 +100,15 @@ jobs:
                   elif [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+-(alpha|beta|rc)\.[0-9]+$ && $latest =~ ^[0-9]+\.[0-9]+\.[0-9]+-(alpha|beta|rc)\.[0-9]+$ ]]; then
                       if printf '%s\n' "$latest" "$version" | sort -V -C; then promote=true; fi
                   fi
-                  npm publish "./$ASSET" --ignore-scripts --access public --tag "$CHANNEL" --registry https://registry.npmjs.org
+                  if [[ $SYNC_ONLY != false ]]; then
+                      [[ $SYNC_ONLY == true && $GITHUB_REF == refs/heads/master ]] || exit 1
+                      [[ $latest != "$version" ]] || { echo 'Already latest'; exit 0; }
+                      [[ $CHANNEL == latest || $promote == true ]] || { echo 'Not eligible for latest'; exit 1; }
+                      printf '%s\n' "$latest" "$version" | sort -V -C || { echo 'Refusing latest rollback'; exit 1; }
+                      promote=true
+                  else
+                      npm publish "./$ASSET" --ignore-scripts --access public --tag "$CHANNEL" --registry https://registry.npmjs.org
+                  fi
                   if [[ $promote == true ]]; then
                       # Registry metadata can appear before the tarball is downloadable.
                       for attempt in {1..30}; do

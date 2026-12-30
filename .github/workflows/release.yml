@@ -2,6 +2,11 @@ name: Release
 
 on:
     workflow_dispatch:
+        inputs:
+            sync_latest:
+                description: "On master only: sync npm latest to an existing release tag (e.g. v2.0.0-beta.2). Leave empty for normal releases."
+                type: string
+                required: false
     push:
         tags: ["v*"]
 
@@ -13,8 +18,18 @@ concurrency:
     cancel-in-progress: false
 
 jobs:
+    sync-latest:
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.sync_latest != ''
+        permissions:
+            contents: read
+            id-token: write
+        uses: ./.github/workflows/npm-publish.yml
+        with:
+            tag: ${{ inputs.sync_latest }}
+            sync_only: true
+
     release:
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') && !inputs.sync_latest
         runs-on: ubuntu-latest
         permissions:
             contents: write
