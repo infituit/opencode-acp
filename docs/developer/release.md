@@ -1,6 +1,6 @@
 # 发布流程
 
-ACP 的构建与发布由 GitHub Actions 完成。维护者先准备发布提交并合并到 `master`，再对该提交推送版本 tag，由 tag 触发 [Release 工作流](../../.github/workflows/release.yml)。
+ACP 的构建与发布由 GitHub Actions 完成。维护者先准备发布提交并合并到 `master`，再运行 [Create Tag 工作流](../../.github/workflows/tag.yml) 创建版本 tag 并启动 [Release 工作流](../../.github/workflows/release.yml)。
 
 GitHub Release 是发布源。Release 创建并上传产物成功后，通过 `needs: release` 调用 [Publish npm 工作流](../../.github/workflows/npm-publish.yml)，将同一 tarball 发布为公开 npm 包 `@infituit/opencode-acp`，不重新构建。工作流不会修改包版本、创建发布提交或推送 tag。
 
@@ -33,16 +33,18 @@ git log -1 --oneline
 node -p "require('./package.json').version"
 ```
 
-确认工作区干净、发布提交正确且该提交的 CI 已通过，然后创建并推送附注 tag：
+确认 `master` 最新提交是发布提交且 CI 已通过后，在官方仓库的 Actions → Create Tag → Run workflow 选择 `master`，填写版本 tag（例如 `v2.0.0-release.1`）。工作流用 `GITHUB_TOKEN` 推送 tag，不会触发 `push` 工作流，因此它会在新 tag 上显式启动 Release。
+
+也可以改用本人的 Git 凭据手动推送附注 tag，直接触发 Release。两种方式任选其一：
 
 ```bash
 git tag -a v2.0.0-release.1 <merged-release-commit-sha> -m "ACP v2.0.0-release.1"
 git push upstream refs/tags/v2.0.0-release.1
 ```
 
-每次发布请替换示例中的版本号和提交 SHA。请使用本人已认证的 Git 凭据推送 tag。由其他工作流使用 `GITHUB_TOKEN` 推送的 tag 不会触发新的工作流运行，因此不要用该令牌自动化这一步。
+每次发布请替换示例中的版本号和提交 SHA。若 tag 已推送但 Release 未启动，确认没有对应运行后，可执行 `gh workflow run release.yml -R infituit/opencode-acp --ref v2.0.0-release.1` 补触发，无需重建 tag。
 
-Release 工作流只在推送 `v*` tag 时运行，没有手动触发入口，也不会根据合并标题发布。若需要将发布权限限制给维护者，请通过仓库 ruleset 限制谁可以推送发布 tag。
+Release 仅在 `v*` tag 上执行发布任务。若需要将发布权限限制给维护者，请通过仓库 ruleset 限制谁可以推送发布 tag。
 
 ## 自动构建与发布
 

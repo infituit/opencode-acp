@@ -20,7 +20,7 @@ jobs:
         if: github.repository == 'infituit/opencode-acp' && github.ref == 'refs/heads/master'
         runs-on: ubuntu-latest
         permissions:
-            actions: read
+            actions: write
             contents: write
         steps:
             # Checkout keeps GITHUB_TOKEN credentials for the final tag push.
@@ -100,3 +100,10 @@ jobs:
                   git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
                   git tag -a "$TAG" "$GITHUB_SHA" -m "ACP $TAG"
                   git push origin "refs/tags/$TAG"
+
+            # A push made with GITHUB_TOKEN does not trigger the release workflow.
+            - name: Start release at the new tag
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  TAG: ${{ inputs.tag }}
+              run: gh workflow run release.yml --ref "$TAG"
